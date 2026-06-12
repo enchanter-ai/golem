@@ -10,6 +10,12 @@
 *.toml  text eol=lf
 Makefile text eol=lf
 
+# Large generated transcript artifacts remain text but are excluded from
+# language statistics and line-oriented review noise.
+docs/ai-transcript/*.html  text eol=lf linguist-generated=true -diff
+docs/ai-transcript/*.jsonl text eol=lf linguist-generated=true -diff
+docs/ai-transcript/*.xml   text eol=lf linguist-generated=true
+
 # Binary assets must never be normalized.
 *.png   binary
 *.so    binary

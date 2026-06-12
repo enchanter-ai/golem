@@ -45,7 +45,7 @@ Supporting hardening beyond the brief: typed errors and panic boundary
 | Working code (repository) | <https://github.com/enchanter-ai/golem> |
 | Write-up (≤ 1 page: approach, author-vs-AI, vague-by-design decisions) | [docs/WRITEUP.md](./WRITEUP.md) |
 | Design answer ("expressions always evaluate to 0", ≤ ½ page) | [docs/DESIGN_ANSWER.md](./DESIGN_ANSWER.md) |
-| AI chat transcript | [docs/ai-transcript.md](./ai-transcript.md) |
+| AI chat transcript | [Overview](./ai-transcript.md) · [HTML viewer](./ai-transcript/golem-claude-conversation.html) · [JSONL](./ai-transcript/golem-claude-conversation.jsonl) · [production prompt](./ai-transcript/prompt.xml) |
 
 The library description is the repository README.
 
