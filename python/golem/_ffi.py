@@ -140,14 +140,13 @@ def eval_json(handle: int, src: str, vars_json: str) -> str:
 
 
 def free_engine(handle: int) -> None:
-    """Release the engine handle (and its compile cache). Best-effort.
+    """Release the engine handle and its compile cache.
 
-    Skipped during interpreter shutdown: ``Engine.__del__`` runs at finalization,
-    and calling into the Go c-shared runtime *while it is being torn down* can
-    segfault the process (observed as a rare SIGSEGV on darwin/arm64 AFTER the
-    test suite had already passed — the crash was in shutdown, not the tests).
-    At that point the OS reclaims the handle's memory regardless, so the native
-    call is both unsafe and unnecessary.
+    ``Engine.close`` is the only caller. Python garbage collection never enters
+    the Go shared runtime because its timing is unsafe during interpreter
+    teardown (observed as an intermittent post-pytest SIGSEGV on darwin/arm64).
+    The finalization guard remains as defense in depth for an explicit close
+    attempted by shutdown code.
     """
     if _lib is not None and handle and not sys.is_finalizing():
         _lib.GolemFreeEngine(handle)

@@ -23,6 +23,7 @@ pairs); keep the two in sync so "identical Go and Python results" is verifiable.
 
 from __future__ import annotations
 
+import gc
 import json
 
 import pytest
@@ -216,6 +217,45 @@ def test_program_source_and_reeval(monkeypatch):
     assert p.eval({"x": 5}) == 14
 
 
+def test_close_releases_handle_once_and_rejects_further_eval(monkeypatch):
+    freed = []
+    monkeypatch.setattr(golem._ffi, "new_engine", lambda options_json: 42)
+    monkeypatch.setattr(golem._ffi, "free_engine", freed.append)
+    eng = golem.Engine()
+
+    eng.close()
+    eng.close()
+
+    assert freed == [42]
+    with pytest.raises(RuntimeError, match="closed"):
+        eng.eval("1 + 1")
+
+
+def test_engine_context_manager_closes_on_exit(monkeypatch):
+    freed = []
+    monkeypatch.setattr(golem._ffi, "new_engine", lambda options_json: 7)
+    monkeypatch.setattr(golem._ffi, "free_engine", freed.append)
+
+    with golem.Engine() as eng:
+        assert repr(eng) == "golem.Engine()"
+
+    assert freed == [7]
+    with pytest.raises(RuntimeError, match="closed"):
+        eng.eval("1 + 1")
+
+
+def test_garbage_collection_never_calls_native_free(monkeypatch):
+    freed = []
+    monkeypatch.setattr(golem._ffi, "new_engine", lambda options_json: 9)
+    monkeypatch.setattr(golem._ffi, "free_engine", freed.append)
+
+    eng = golem.Engine()
+    del eng
+    gc.collect()
+
+    assert freed == []
+
+
 def test_version_single_source():
     assert golem.__version__ == "0.1.0"
 
@@ -322,8 +362,8 @@ def test_python_matches_expected(src, variables, expected):
     follows each variable's Python kind, so the int-vs-float result path matches.
     """
     schema = {k: _schema_zero(v) for k, v in variables.items()}
-    e = golem.Engine(variables=schema) if schema else golem.Engine()
-    result = e.eval(src, variables)
+    with (golem.Engine(variables=schema) if schema else golem.Engine()) as e:
+        result = e.eval(src, variables)
     assert result == expected
     # Float-vs-int identity matters for the silent-zero contract.
     assert isinstance(result, type(expected))
@@ -332,8 +372,8 @@ def test_python_matches_expected(src, variables, expected):
 @requires_extension
 def test_acceptance_float_roundtrips_as_python_float():
     """<acceptance> (a): 2.0 round-trips as a Python float, not int."""
-    e = golem.Engine(variables={"x": 0.0})
-    out = e.eval("2 + 3 * (x - 1)", {"x": 5})
+    with golem.Engine(variables={"x": 0.0}) as e:
+        out = e.eval("2 + 3 * (x - 1)", {"x": 5})
     assert out == 14.0
     assert isinstance(out, float)
 
@@ -341,17 +381,17 @@ def test_acceptance_float_roundtrips_as_python_float():
 @requires_extension
 def test_acceptance_collection_raises_eval_error():
     """<acceptance> (b): a collection-returning expression raises EvalError."""
-    e = golem.Engine()
-    with pytest.raises(EvalError):
-        e.eval("[1, 2, 3]")
+    with golem.Engine() as e:
+        with pytest.raises(EvalError):
+            e.eval("[1, 2, 3]")
 
 
 @requires_extension
 def test_acceptance_cost_limit_wins_when_both_set():
     """<acceptance> (c): with both limits, a cost hit -> CostLimitError."""
-    e = golem.Engine(cost_limit=5, eval_timeout_ms=10_000)
-    with pytest.raises(CostLimitError):
-        e.eval("1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1")
+    with golem.Engine(cost_limit=5, eval_timeout_ms=10_000) as e:
+        with pytest.raises(CostLimitError):
+            e.eval("1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1")
 
 
 @pytest.mark.skip(
@@ -369,13 +409,13 @@ def test_acceptance_timeout_without_hung_process():
 @requires_extension
 def test_loud_undefined_variable_is_compile_error():
     """LOUD contract: a typo'd declared variable is a compile-time error."""
-    e = golem.Engine(variables={"revenue": 0.0})
-    with pytest.raises(UndefinedVariableError):
-        e.eval("revenu * 2", {"revenue": 100.0})
+    with golem.Engine(variables={"revenue": 0.0}) as e:
+        with pytest.raises(UndefinedVariableError):
+            e.eval("revenu * 2", {"revenue": 100.0})
 
 
 @requires_extension
 def test_lenient_mode_returns_none_for_undefined():
     """WithStrictVars(False) parity: undeclared identifier resolves to None."""
-    e = golem.Engine(strict_vars=False)
-    assert e.eval("missing") is None
+    with golem.Engine(strict_vars=False) as e:
+        assert e.eval("missing") is None

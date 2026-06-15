@@ -46,8 +46,10 @@ def main() -> int:
 
     if failures:
         print(f"\nVERIFY FAILED - {failures} check(s) failed on golem {golem.__version__}")
+        engine.close()
         return 1
     print(f"\nVERIFY OK - golem {golem.__version__} installed from PyPI and behaving correctly")
+    engine.close()
     return 0
 
 

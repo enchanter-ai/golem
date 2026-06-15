@@ -340,8 +340,11 @@ class Engine:
         ``None``) restored from the envelope ``type`` tag. Raises the mapped
         golem exception on any failure.
         """
+        handle = self._handle
+        if not handle:
+            raise RuntimeError("golem.Engine is closed")
         vars_json = "" if not variables else json.dumps(dict(variables))
-        raw = _ffi.eval_json(self._handle, source, vars_json)
+        raw = _ffi.eval_json(handle, source, vars_json)
         return _decode_envelope(raw)
 
     def eval_bool(
@@ -364,13 +367,25 @@ class Engine:
     ) -> str:
         return self.compile(source).eval_string(variables)
 
-    def __del__(self) -> None:  # release the Go-side engine handle + its cache
-        handle = getattr(self, "_handle", 0)
-        if handle:
-            try:
-                _ffi.free_engine(handle)
-            except Exception:  # pragma: no cover - best-effort cleanup
-                pass
+    def close(self) -> None:
+        """Release the native engine handle and its compiled-program cache.
+
+        Safe to call more than once. Do not race ``close`` with an active
+        evaluation; close the engine after its users have finished.
+        """
+        handle = self._handle
+        if not handle:
+            return
+        self._handle = 0
+        _ffi.free_engine(handle)
+
+    def __enter__(self) -> "Engine":
+        if not self._handle:
+            raise RuntimeError("golem.Engine is closed")
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        self.close()
 
     def __repr__(self) -> str:  # pragma: no cover - cosmetic
         return "golem.Engine()"

@@ -183,9 +183,13 @@ The simplest possible thing: declare your variables, evaluate a formula.
 ```python
 import golem
 
-e = golem.Engine(variables={"x": 0.0})
-print(e.eval("2 + 3 * (x - 1)", {"x": 5}))   # => 14
+with golem.Engine(variables={"x": 0.0}) as e:
+    print(e.eval("2 + 3 * (x - 1)", {"x": 5}))   # => 14
 ```
+
+The context manager releases the native engine handle deterministically.
+Long-lived applications may instead keep one engine and call `e.close()` when
+it is no longer needed.
 
 Booleans, ternaries, and strings work the way you'd expect:
 
